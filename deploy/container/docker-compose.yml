@@ -1,0 +1,67 @@
+services:
+  backend:
+    build:
+      context: ${ALTCOIN_CODE_DIR}
+      dockerfile: deploy/container/Dockerfile
+    image: altcoin-suite:${STACK_IMAGE_TAG:-latest}
+    container_name: altcoin-backend
+    restart: unless-stopped
+    env_file:
+      - ${RUNTIME_ROOT}/backend/.env.local
+    environment:
+      STACK_BIND_HOST: 0.0.0.0
+      STACK_SIGNER_PORT: 8788
+      STACK_EXECUTOR_PORT: 8787
+      STACK_DB_PATH: data/state.db
+      STACK_INTERVAL_MIN: ${ENGINE_INTERVAL_MIN:-15}
+      STACK_DISCOVERY_CHAINS: ${DISCOVERY_CHAINS:-solana,robinhood,bsc,base,arbitrum,ethereum}
+      STACK_ENTRY_PROFILE: ${ENTRY_RULES_PROFILE:-normal}
+      STACK_ORDER_USD: ${ORDER_USD:-5}
+      STACK_AUTH_TOKEN: ${STACK_AUTH_TOKEN:-}
+      STACK_SKIP_READINESS: ${STACK_SKIP_READINESS:-1}
+    volumes:
+      - ${RUNTIME_ROOT}/backend/data:/app/data
+      - ${RUNTIME_ROOT}/backend/logs:/app/logs
+      - ${RUNTIME_ROOT}/backend/rules:/app/rules
+      - ${RUNTIME_ROOT}/backend/.env.local:/app/.env.local
+    ports:
+      - "${EXECUTOR_PORT_HOST:-8787}:8787"
+      - "${SIGNER_PORT_HOST:-8788}:8788"
+    entrypoint:
+      - /usr/local/bin/stack-entrypoint.sh
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8787/healthz >/dev/null && curl -fsS http://127.0.0.1:8788/healthz >/dev/null"]
+      interval: 30s
+      timeout: 8s
+      retries: 5
+      start_period: 40s
+
+  admin:
+    image: altcoin-suite:${STACK_IMAGE_TAG:-latest}
+    container_name: altcoin-admin
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      ADMIN_CODE_DIR: /admin-code
+      ADMIN_BACKEND_ROOT: /backend-runtime
+      ADMIN_DATA_DIR: /admin-state
+      ADMIN_HOST: 0.0.0.0
+      ADMIN_PORT: 8790
+      ADMIN_BOOTSTRAP_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_PASSWORD}
+    volumes:
+      - ${ALTCOIN_ADMIN_CODE_DIR}:/admin-code:ro
+      - ${RUNTIME_ROOT}/backend:/backend-runtime
+      - ${RUNTIME_ROOT}/admin:/admin-state
+    ports:
+      - "${ADMIN_PORT_HOST:-8790}:8790"
+    entrypoint:
+      - /usr/local/bin/admin-entrypoint.sh
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8790/login >/dev/null"]
+      interval: 30s
+      timeout: 8s
+      retries: 5
+      start_period: 20s
